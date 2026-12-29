@@ -17,7 +17,12 @@ import {
   goInitializerValues,
 } from './initializer-values.js';
 import type { GoNamedRangeTypes } from './named-range-types.js';
-import { canonicalGoTypeSpelling, normalizeGoTypeName } from './interpret.js';
+import {
+  canonicalGoTypeSpelling,
+  isGoUnnamedContainerType,
+  normalizeGoReturnType,
+  normalizeGoTypeName,
+} from './interpret.js';
 import { goMultiResultCall, goVarInitializers } from './type-binding.js';
 
 // A selected definition can serve many calls, and all slots share its signature.
@@ -35,7 +40,10 @@ function resultSlots(spelling: string): readonly string[] {
 
 function resultSlotType(spelling: string, scope: TypeRef['declaredAtScope']): TypeRef {
   const written = canonicalGoTypeSpelling(spelling);
-  const rawName = normalizeGoTypeName(written);
+  // A range over `[]*pkg.T` reads only the raw name, so a container keeps the qualifier there.
+  const rawName = isGoUnnamedContainerType(written)
+    ? normalizeGoReturnType(written)
+    : normalizeGoTypeName(written);
   return {
     rawName,
     ...(rawName === written ? {} : { declaredSpelling: written }),

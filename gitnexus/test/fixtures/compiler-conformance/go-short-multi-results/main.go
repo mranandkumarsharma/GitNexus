@@ -72,14 +72,35 @@ func open() string {
 	return local.Close() + pooled.Close()
 }
 
+// The element types belong to another package than the functions.
+func elements() string {
+	text := ""
+	writers, err := pool.List()
+	if err != nil {
+		return err.Error()
+	}
+	for _, w := range writers {
+		text += w.Close()
+	}
+	byName, _ := pool.Index()
+	for _, w := range byName {
+		text += w.Close()
+	}
+	_, readers := pool.Values()
+	for _, r := range readers {
+		text += r.Close()
+	}
+	return text + writers[0].Close() + byName["a"].Close()
+}
+
 func main() {
 	got := []string{
 		slots(), moreSlots(), single(),
-		methods(&store.Store{}, &pool.Pool{}), reused(nil), headers(), open(),
+		methods(&store.Store{}, &pool.Pool{}), reused(nil), headers(), open(), elements(),
 	}
 	want := []string{
 		"readerwriterwriterreaderwriter", "writerwriterwriter", "writer",
-		"writerreaderreader", "readerwriterreaderwriter", "writerreaderwriter", "localpool",
+		"writerreaderreader", "readerwriterreaderwriter", "writerreaderwriter", "localpool", "writerwriterreaderwriterwriter",
 	}
 	for i, text := range want {
 		if got[i] != text {
