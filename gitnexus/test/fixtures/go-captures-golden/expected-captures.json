@@ -285,7 +285,7 @@
   },
   "go-method-map-key/main.go": {
     "captureGroups": 269,
-    "digest": "f495d41e57f6f822f34d7459bbb39a4a4c763d8f0bc44a5f9eae9b752ebb2dbd"
+    "digest": "1f9a760d5fcd80eac2f200d545cfd269c6f06a7007de2a0bfd0dc8d826cdac0c"
   },
   "go-mixed-chain/cmd/main.go": {
     "captureGroups": 22,
@@ -332,8 +332,8 @@
     "digest": "c7337983623acd224eaed5a0b103f099fff0d4b8ba25172b01cd4a4004c1269e"
   },
   "go-multi-return-inference/cmd/main.go": {
-    "captureGroups": 38,
-    "digest": "7dd18837b54b26a4ca9aa11ec74ec8b7560ede94a7c8a1f2c64a0a597a68259d"
+    "captureGroups": 37,
+    "digest": "de2edef459748eb75da962d2f8ca02ed51e31e248000f8c40009c6247dec09da"
   },
   "go-multi-return-inference/models/repo.go": {
     "captureGroups": 10,

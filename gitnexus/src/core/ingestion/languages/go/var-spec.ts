@@ -1,4 +1,4 @@
-import { typeBindingAt, typeBindingTakeoverAt } from 'gitnexus-shared';
+import { nameClaimsFor, typeBindingAt, typeBindingTakeoverAt } from 'gitnexus-shared';
 import type {
   CallResultAssignmentSite,
   Scope,
@@ -11,7 +11,11 @@ import type { ScopeResolutionIndexes } from '../../model/scope-resolution-indexe
 import { syntheticCapture, type SyntaxNode } from '../../utils/ast-helpers.js';
 import { goCallResultType, type GoExpressionTypeContext } from './expression-types.js';
 import { splitTopLevelGoList } from './generic-type-parameters.js';
-import { goInitializerValues } from './initializer-values.js';
+import {
+  declarationOwnsName,
+  externalPackageFactory,
+  goInitializerValues,
+} from './initializer-values.js';
 import type { GoNamedRangeTypes } from './named-range-types.js';
 import { canonicalGoTypeSpelling, normalizeGoTypeName } from './interpret.js';
 import { goMultiResultCall, goVarInitializers } from './type-binding.js';
@@ -86,7 +90,7 @@ export function bindGoVarResults(
   const scope = context.scopeOf(spec);
   if (scope === undefined) return;
   const position = { startLine: spec.endPosition.row + 1, startCol: spec.endPosition.column };
-  const call = spec.type === 'var_spec' ? goMultiResultCall(spec, initializers) : undefined;
+  const call = goMultiResultCall(spec, initializers);
   if (call === undefined) {
     for (const [name, binding] of goInitializerValues(
       spec,
@@ -99,17 +103,42 @@ export function bindGoVarResults(
     return;
   }
   const returned = goCallResultType(call, scope.id, context);
-  if (returned === undefined) return;
+  const bindingRange = syntheticCapture('', call, '').range;
+  if (returned === undefined) {
+    // Only the first name of a `:=` holds a guess made from the callee's name.
+    const first = initializers.names[0];
+    if (spec.type === 'var_spec' || !first || !declarationOwnsName(spec, scope, first, position))
+      return;
+    const external = externalPackageFactory(call, scope, context);
+    if (external !== undefined)
+      bindResultSlot(scope, first.text, position, { ...external, bindingRange });
+    return;
+  }
   const slots = resultSlots(returned.declaredSpelling ?? returned.rawName);
   if (slots.length !== initializers.names.length) return;
-  const bindingRange = syntheticCapture('', call, '').range;
   for (const [index, name] of initializers.names.entries()) {
     const spelling = slots[index];
-    if (name.text === '_' || spelling === undefined) continue;
+    if (spelling === undefined || !declarationOwnsName(spec, scope, name, position)) continue;
     const binding = { ...resultSlotType(spelling, returned.declaredAtScope), bindingRange };
     if (returned.source !== 'return-annotation') lexicalResultSlots.add(binding);
     bindResultSlot(scope, name.text, position, binding);
   }
+}
+
+/** Only the first declaration of a name in a block claims it, so a claim that
+ * starts elsewhere belongs to the variable this `:=` lists again. That variable
+ * keeps its own type, which may be an interface the result only implements. */
+function reusesEarlierVariable(scope: Scope, name: string, end: SourcePosition): boolean {
+  const claims = nameClaimsFor(scope, name).filter(
+    (claim) => claim.kind === 'binding' || claim.redirect !== undefined,
+  );
+  return (
+    claims.length > 0 &&
+    !claims.some(
+      ({ availableFrom: from }) =>
+        from?.startLine === end.startLine && from.startCol === end.startCol,
+    )
+  );
 }
 
 /** A scoped signature already determined this particular result. Retain the
@@ -121,10 +150,9 @@ export function goVarResultNeedsSelection(
   const scope = scopes.scopeTree.getScope(site.inScope);
   if (scope === undefined) return true;
   const call = site.callSite;
-  const binding = typeBindingAt(scope, site.lhs, {
-    startLine: call.endLine,
-    startCol: call.endCol,
-  });
+  const end = { startLine: call.endLine, startCol: call.endCol };
+  if (reusesEarlierVariable(scope, site.lhs, end)) return false;
+  const binding = typeBindingAt(scope, site.lhs, end);
   if (binding === undefined || !lexicalResultSlots.has(binding)) return true;
   const range = binding.bindingRange;
   return (

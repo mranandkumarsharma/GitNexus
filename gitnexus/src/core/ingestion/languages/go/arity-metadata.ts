@@ -56,7 +56,8 @@ export function computeGoCallArity(callNode: SyntaxNode): number {
   return args.namedChildren.filter((argument) => !argument.isExtra).length;
 }
 
-function extractGoReturnType(node: SyntaxNode): string | undefined {
+/** A callable's results as types alone: without names, one entry per result. */
+export function extractGoReturnType(node: SyntaxNode): string | undefined {
   const result = node.childForFieldName('result');
   if (result === null) return undefined;
   if (result.type !== 'parameter_list') return result.text;

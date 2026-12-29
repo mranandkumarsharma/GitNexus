@@ -7,7 +7,11 @@ import {
 } from '../../utils/ast-helpers.js';
 import { getGoParser, getGoScopeQuery } from './query.js';
 import { recordGoCacheHit, recordGoCacheMiss } from './cache-stats.js';
-import { computeGoCallArity, computeGoDeclarationArity } from './arity-metadata.js';
+import {
+  computeGoCallArity,
+  computeGoDeclarationArity,
+  extractGoReturnType,
+} from './arity-metadata.js';
 import { recordGoConstantCaptures } from './constant-captures.js';
 import { splitGoImportStatement } from './import-decomposer.js';
 import { synthesizeGoReceiverBinding } from './receiver-binding.js';
@@ -212,6 +216,7 @@ export function emitGoScopeCaptures(
     if (isRawMultiAssignTypeBinding(nodeMap)) continue;
 
     normalizeGenericConstructorCapture(nodeMap, grouped);
+    normalizeReturnCapture(nodeMap, grouped);
 
     const declAnchorNode = nodeMap['@declaration.function'] ?? nodeMap['@declaration.method'];
     if (declAnchorNode !== undefined) {
@@ -552,6 +557,19 @@ function normalizeGenericConstructorCapture(
   }
 }
 
+/** `(c *C, err error)` and `(c *C)` declare the results `(*C, error)` and `*C`. */
+function normalizeReturnCapture(
+  nodeMap: Record<string, SyntaxNode>,
+  grouped: Record<string, Capture>,
+): void {
+  const callable = nodeMap['@type-binding.return'];
+  const result = nodeMap['@type-binding.type'];
+  if (callable === undefined || result?.type !== 'parameter_list') return;
+  const spelling = extractGoReturnType(callable);
+  if (spelling !== undefined)
+    grouped['@type-binding.type'] = syntheticCapture('@type-binding.type', result, spelling);
+}
+
 function isRawMultiAssignTypeBinding(nodeMap: Record<string, SyntaxNode>): boolean {
   const anchor =
     nodeMap['@type-binding.constructor'] ??
@@ -572,8 +590,13 @@ function isRawMultiAssignTypeBinding(nodeMap: Record<string, SyntaxNode>): boole
   const rhs = node.childForFieldName('right');
   if (lhs === null) return false;
   if (rhs === null) return false;
+  const names = lhs.namedChildren.filter((c) => c.type === 'identifier');
+  if (names.length < 2) return false;
+  if (rhs.namedChildren.length >= 2) return true;
+  // A call's return fact is its first result, so in `a, b := f()` it types `a`
+  // alone. `appendShortVarInitializers` gives the later names their own results.
   return (
-    lhs.namedChildren.filter((c) => c.type === 'identifier').length >= 2 &&
-    rhs.namedChildren.length >= 2
+    nodeMap['@type-binding.call-return'] !== undefined &&
+    nodeMap['@type-binding.name']?.id !== names[0]?.id
   );
 }

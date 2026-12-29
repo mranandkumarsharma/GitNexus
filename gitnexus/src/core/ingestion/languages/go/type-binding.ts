@@ -64,10 +64,11 @@ function appendGoResultAssignments(
   call: SyntaxNode,
   names: readonly SyntaxNode[],
   out: CaptureMatch[],
+  firstSlot = 0,
 ): void {
   const capturedCall = nodeToCapture('@call-result-assignment.call', call);
   for (const [index, name] of names.entries()) {
-    if (name.text === '_') continue;
+    if (index < firstSlot || name.text === '_') continue;
     out.push({
       '@call-result-assignment.call': capturedCall,
       '@call-result-assignment.lhs': nodeToCapture('@call-result-assignment.lhs', name),
@@ -131,6 +132,13 @@ function appendGoSelectorBinding(
 const GO_SIMPLE_TYPE_NODES = new Set(['type_identifier', 'qualified_type']);
 
 function appendShortVarInitializers(node: SyntaxNode, out: CaptureMatch[]): void {
+  const initializers = goVarInitializers(node);
+  const call = goMultiResultCall(node, initializers);
+  if (call !== undefined) {
+    // The query already types the first name, also where no callee is selected.
+    appendGoResultAssignments(call, initializers.names, out, 1);
+    return;
+  }
   const names =
     node.childForFieldName('left')?.namedChildren.filter((child) => child.type === 'identifier') ??
     [];

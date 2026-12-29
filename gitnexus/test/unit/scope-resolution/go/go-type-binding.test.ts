@@ -193,6 +193,57 @@ func main() {
     });
   });
 
+  it('types the first name of a multi-result call from the callee and gives the others their own slot', () => {
+    const src = `package main
+func main() {
+  reader, writer, err := pkg.Pair()
+  _, last := Pair()
+  only := Pair()
+  left, right := Left(), Right()
+}`;
+    const matches = emitGoScopeCaptures(src, 'main.go');
+    const calls = matches
+      .filter((match) => match['@type-binding.call-return'])
+      .map((match) => [match['@type-binding.name']?.text, match['@type-binding.type']?.text]);
+    expect(calls).toEqual([
+      ['reader', 'Pair'],
+      ['_', 'Pair'],
+      ['only', 'Pair'],
+    ]);
+    const slots = matches
+      .filter((match) => match['@call-result-assignment.element'])
+      .map((match) => [
+        match['@call-result-assignment.lhs']?.text,
+        match['@call-result-assignment.element']?.text,
+        match['@call-result-assignment.call']?.text,
+      ]);
+    expect(slots).toEqual([
+      ['writer', 'result:1:3', 'pkg.Pair()'],
+      ['err', 'result:2:3', 'pkg.Pair()'],
+      ['last', 'result:1:2', 'Pair()'],
+    ]);
+  });
+
+  it.each([
+    ['(r *Reader, err error)', '(*Reader, error)', 'Reader'],
+    ['(first, second *Writer, err error)', '(*Writer, *Writer, error)', 'Writer'],
+    ['(r *Reader)', '*Reader', 'Reader'],
+    ['(*Reader)', '*Reader', 'Reader'],
+    ['(*Reader, error)', '(*Reader, error)', 'Reader'],
+    ['*Reader', '*Reader', 'Reader'],
+  ])('reads the results of func Make() %s as types alone', (written, spelling, rawTypeName) => {
+    for (const receiver of ['', '(s *Store) ']) {
+      const matches = emitGoScopeCaptures(
+        `package main\nfunc ${receiver}Make() ${written} { panic("") }`,
+        'main.go',
+      ).filter((match) => match['@type-binding.return']);
+      expect(matches.map((match) => match['@type-binding.type']?.text)).toEqual([spelling]);
+      expect(matches.map((match) => interpretGoTypeBinding(match)?.rawTypeName)).toEqual([
+        rawTypeName,
+      ]);
+    }
+  });
+
   it('synthesizes member-access bindings for short var and untyped var selector chains', () => {
     const src = `package main
 func main() {

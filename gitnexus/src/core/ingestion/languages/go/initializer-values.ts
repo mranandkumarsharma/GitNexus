@@ -25,7 +25,8 @@ import type { GoVarInitializers } from './type-binding.js';
 
 const COMMA_OK_EXPRESSIONS = new Set(['index_expression', 'unary_expression']);
 
-function declarationOwnsName(
+/** False for a name that a `:=` lists again: it reuses the earlier variable. */
+export function declarationOwnsName(
   spec: SyntaxNode,
   scope: Scope,
   name: SyntaxNode,
@@ -44,11 +45,14 @@ function declarationOwnsName(
 
 /** Capture-time factory facts use the callable spelling until its result is known.
  * Retain an unavailable package's qualifier so a local type cannot stand in for its result. */
-function externalPackageFactory(
-  selector: SyntaxNode,
+export function externalPackageFactory(
+  call: SyntaxNode,
   scope: Scope,
   context: GoExpressionTypeContext,
 ): TypeRef | undefined {
+  const callee = call.childForFieldName('function');
+  const selector = callee && unwrapTransparentReceiver(callee);
+  if (selector?.type !== 'selector_expression') return undefined;
   const qualifier = selector.childForFieldName('operand');
   const name = selector.childForFieldName('field');
   if (qualifier?.type !== 'identifier' || !name) return undefined;
@@ -87,7 +91,7 @@ function methodResultType(
   const fn = callee && unwrapTransparentReceiver(callee);
   if (fn?.type !== 'selector_expression') return undefined;
   const result = goCallResultType(value, scope.id, context);
-  if (!result) return externalPackageFactory(fn, scope, context);
+  if (!result) return externalPackageFactory(value, scope, context);
   const selected = goSelectedCallForResult(result);
   if (
     selected?.arity !== undefined &&
