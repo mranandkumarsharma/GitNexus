@@ -16,6 +16,7 @@
     "go-conversion-operands": 15,
     "go-cross-file": 4,
     "go-deep-field-chain": 2,
+    "go-embedded-interfaces": 34,
     "go-extern-qualified-signatures": 1,
     "go-external-test-visibility": 2,
     "go-external-tests": 5,

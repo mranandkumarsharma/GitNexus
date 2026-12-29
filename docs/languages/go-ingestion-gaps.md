@@ -53,6 +53,9 @@ interface methods, fields and function locals stay out of the package namespace,
 even when a method shares a name with a package function.
 The [callback tests](../../gitnexus/tools/compiler-conformance/go/test/resolution/callable-value-flow.test.ts) check method parameters
 and multi-value assignments by position.
+The [embedded interface fixture](../../gitnexus/test/fixtures/compiler-conformance/go-embedded-interfaces/) checks calls to methods
+that an interface gets from the interfaces it embeds. Structs that embed an interface have their own
+[resolution tests](../../gitnexus/tools/compiler-conformance/go/test/resolution/go-embedded-interfaces.test.ts).
 
 - [Language provider directory](../../gitnexus/src/core/ingestion/languages/go/).
 - [Scope resolver](../../gitnexus/src/core/ingestion/languages/go/scope-resolver.ts).

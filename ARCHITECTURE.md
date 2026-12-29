@@ -736,7 +736,7 @@ Workers: `workers/worker-pool.ts`, `workers/parse-worker.ts`.
 
 Inheritance is captured by the `@reference.inherits` tag and emitted by the scope-resolution phase: `preEmitInheritanceEdges` resolves each base in scope, then `emitHeritageEdges` writes the `EXTENDS`/`IMPLEMENTS` edges. A bare base the shared chain cannot bind falls back to `ScopeResolver.resolveImplicitInheritanceBase`, because same-namespace sibling bindings (`populateNamespaceSiblings`) are populated only after this pre-pass; without it a Java `class C extends B` with no import loses its edge whenever another package also declares a `B`. The phase then computes method resolution order via each `ScopeResolver`'s `buildMro` hook, feeding a `MethodDispatchIndex` used for owner-scoped lookups.
 
-- **`first-wins`** — JavaScript and Go visit bases breadth-first.
+- **`first-wins`** — JavaScript and Go visit bases breadth-first. In Go, an embedded interface counts as one level together with every interface it embeds.
 - **`depth-first`** — TypeScript and Vue visit each base and its ancestors before the next declared base. For `interface D extends B, C`, a member inherited by `B` takes precedence over a compatible member declared on `C`.
 - **`c3`** — Python (C3 linearization)
 - **`ruby-mixin`** — Ruby (mixin-aware linearization)

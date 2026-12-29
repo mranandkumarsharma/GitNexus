@@ -6,7 +6,8 @@ import type {
   ScopeResolver,
 } from '../../scope-resolution/contract/scope-resolver.js';
 import type { WorkspaceResolutionIndex } from '../../scope-resolution/workspace-index.js';
-import { buildMro, defaultLinearize } from '../../scope-resolution/passes/mro.js';
+import { resolveDefGraphId } from '../../scope-resolution/graph-bridge/ids.js';
+import { buildMro } from '../../scope-resolution/passes/mro.js';
 import {
   findClassBindingInScope,
   findReceiverTypeBinding,
@@ -25,6 +26,8 @@ import { isExportedGoName } from './name-fallback-visibility.js';
 import { sameGoPackage } from './package-siblings.js';
 
 const directBases = new WeakMap<SymbolDefinition, readonly string[]>();
+/** The interfaces that supply an interface's embedded methods, in the compiler's order. */
+const embeddedInterfaces = new WeakMap<SymbolDefinition, readonly string[]>();
 const fieldScopes = new WeakMap<
   ScopeResolutionIndexes,
   WorkspaceResolutionIndex['classScopeByDefId']
@@ -37,19 +40,66 @@ export function recordGoFieldScopes(
   fieldScopes.set(scopes, index.classScopeByDefId);
 }
 
+/** Embedded interfaces by the ID of the type that embeds them. The graph also
+ * has IMPLEMENTS edges for types that only match an interface. Those get no methods from it. */
+function interfaceEmbeddings(...[graph, files, lookup]: Parameters<ScopeResolver['buildMro']>) {
+  const ids = new Map<string, string>();
+  const interfaces = new Set<string>();
+  for (const { filePath, localDefs } of files) {
+    for (const def of localDefs) {
+      if (def.type !== 'Interface' && def.type !== 'Struct' && def.type !== 'Class') continue;
+      const graphId = resolveDefGraphId(filePath, def, lookup);
+      if (graphId !== undefined) ids.set(graphId, def.nodeId);
+      if (def.type === 'Interface') interfaces.add(def.nodeId);
+    }
+  }
+  const embedded = new Map<string, string[]>();
+  for (const { sourceId, targetId, reason } of graph.iterRelationshipsByType('IMPLEMENTS')) {
+    const owner = ids.get(sourceId);
+    const base = ids.get(targetId);
+    if (!owner || !base || reason !== 'scope-resolution: inherits') continue;
+    embedded.set(owner, [...(embedded.get(owner) ?? []), base]);
+  }
+  return { embedded, interfaces };
+}
+
 /** Preserve direct embedding paths as well as the flattened dispatch order.
- * Selectors at equal depth conflict, including paths to the same declaration. */
+ * Selectors at equal depth conflict, including paths to the same declaration.
+ * An interface is one level: it has the methods of every interface it embeds. */
 export const buildGoMro: ScopeResolver['buildMro'] = (graph, files, lookup) => {
+  const { embedded, interfaces } = interfaceEmbeddings(graph, files, lookup);
   const bases = new Map<string, readonly string[]>();
-  const order = buildMro(graph, files, lookup, (id, parents, all) => {
-    if (parents.length > 0) bases.set(id, parents);
-    return defaultLinearize(id, parents, all);
+  const order = buildMro(graph, files, lookup, (id, _parents, all) => {
+    const basesOf = (type: string) => [...(all.get(type) ?? []), ...(embedded.get(type) ?? [])];
+    const ancestors = new Set<string>();
+    const addInterface = (type: string): void => {
+      if (ancestors.has(type)) return;
+      ancestors.add(type);
+      basesOf(type).forEach(addInterface);
+    };
+    let level = basesOf(id);
+    if (level.length > 0) bases.set(id, level);
+    while (level.length > 0) {
+      const next: string[] = [];
+      for (const type of level) {
+        if (interfaces.has(type)) addInterface(type);
+        else if (!ancestors.has(type)) {
+          ancestors.add(type);
+          next.push(...basesOf(type));
+        }
+      }
+      level = next;
+    }
+    return [...ancestors];
   });
   for (const file of files) {
     for (const def of file.localDefs) {
+      directBases.delete(def);
+      embeddedInterfaces.delete(def);
       const parents = bases.get(def.nodeId);
-      if (parents) directBases.set(def, parents);
-      else directBases.delete(def);
+      if (!parents) continue;
+      if (def.type === 'Interface') embeddedInterfaces.set(def, order.get(def.nodeId) ?? []);
+      else directBases.set(def, parents);
     }
   }
   return order;
@@ -90,6 +140,14 @@ interface Selection extends EmbeddingPath {
 function membersAtLevel(level: Level, name: string, model: SemanticModel): Selection[] {
   const members: Selection[] = [];
   for (const [owner, path] of level) {
+    if (owner.type === 'Interface') {
+      // Two embedded interfaces may declare the same method. The first one supplies it.
+      const definition = [owner.nodeId, ...(embeddedInterfaces.get(owner) ?? [])]
+        .map((id) => model.methods.lookupAllByOwner(id, name)[0])
+        .find((method) => method !== undefined);
+      if (definition) members.push({ definition, ...path });
+      continue;
+    }
     const methods = model.methods.lookupAllByOwner(owner.nodeId, name);
     const fields = model.fields.lookupAllByOwner(owner.nodeId, name);
     for (const definition of [...methods, ...fields]) members.push({ definition, ...path });
