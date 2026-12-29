@@ -563,6 +563,9 @@ export function followChainPostFinalize(
         current.lookupPosition,
       );
     if (next === undefined) return current;
+    // The type may also not be visible here: `*lib.Tx` is read as `Tx`, beside a
+    // method `Tx()`. A callable's return fact is still no answer to a type name.
+    if (purpose === 'type' && next.source === 'return-annotation') return current;
     if (visited.has(next.rawName)) return current;
     visited.add(next.rawName);
     current = followedStep(start, next, depth === 0 ? awaited : undefined);

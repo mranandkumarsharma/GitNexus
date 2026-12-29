@@ -190,7 +190,30 @@ func main() {
       boundName: 'saver',
       rawTypeName: 'GoodStore',
       source: 'constructor-inferred',
+      lookupPurpose: 'type',
     });
+  });
+
+  it('reads a literal and new() as a type name, and a call as a value name', () => {
+    const src = `package main
+func main() {
+  literal := Tx{}
+  allocated := new(Tx)
+  called := Tx()
+}`;
+    const bindings = emitGoScopeCaptures(src, 'main.go')
+      .map(interpretGoTypeBinding)
+      .filter(Boolean);
+    const purposes = (name: string) => [
+      ...new Set(
+        bindings
+          .filter((binding) => binding?.boundName === name && binding.rawTypeName === 'Tx')
+          .map((binding) => binding?.lookupPurpose),
+      ),
+    ];
+    expect(purposes('literal')).toEqual(['type']);
+    expect(purposes('allocated')).toEqual(['type']);
+    expect(purposes('called')).toEqual([undefined]);
   });
 
   it('synthesizes member-access bindings for short var and untyped var selector chains', () => {

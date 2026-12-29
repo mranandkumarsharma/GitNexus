@@ -58,13 +58,16 @@ export function interpretGoTypeBinding(captures: CaptureMatch): ParsedTypeBindin
 
   let source: TypeRef['source'] = 'annotation';
   let normalize = normalizeGoTypeName;
+  let lookupPurpose: TypeRef['lookupPurpose'];
   if (captures['@type-binding.self']) {
     // The receiver's pointer spelling determines its method set.
     source = 'self';
     normalize = (value) => value.trim();
-  } else if (captures['@type-binding.constructor'] || captures['@type-binding.call-return']) {
+  } else if (captures['@type-binding.constructor'] || captures['@type-binding.new']) {
+    // `T{}` and `new(T)` name the type T, never a function or method called T.
     source = 'constructor-inferred';
-  } else if (captures['@type-binding.new']) {
+    lookupPurpose = 'type';
+  } else if (captures['@type-binding.call-return']) {
     source = 'constructor-inferred';
   } else if (captures['@type-binding.field']) {
     // Struct fields carry an explicit type in the declaring file.
@@ -91,6 +94,7 @@ export function interpretGoTypeBinding(captures: CaptureMatch): ParsedTypeBindin
     rawTypeName: normalize(type),
     ...(type === written.trim() ? {} : { declaredSpelling: type }),
     source,
+    ...(lookupPurpose === undefined ? {} : { lookupPurpose }),
   };
 }
 

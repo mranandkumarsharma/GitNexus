@@ -1751,14 +1751,10 @@ function followChainedRef(
     );
     const next = claim.typeBinding;
 
-    // The import's target is unavailable during extraction. Keep its type name
-    // for finalization instead of following a local callable's return annotation.
-    if (
-      current.lookupPurpose === 'type' &&
-      next?.source === 'return-annotation' &&
-      claim.claims.some((owner) => owner.kind === 'import')
-    )
-      return current;
+    // A type name is no callable: the return annotation of a function or method
+    // with its spelling does not answer it. Its type may be declared in another
+    // file, so keep the name for finalization.
+    if (current.lookupPurpose === 'type' && next?.source === 'return-annotation') return current;
     if (next === undefined) return current; // dead end — nothing to chain to
     if (next === current) return current; // self-ref
     if (visited.has(next.rawName)) return current; // cycle guard

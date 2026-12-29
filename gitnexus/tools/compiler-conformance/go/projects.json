@@ -47,6 +47,7 @@
     "go-method-chain-binding": 4,
     "go-method-enrichment": 3,
     "go-method-map-key": 7,
+    "go-method-named-like-type": 40,
     "go-mixed-chain": 5,
     "go-module-visibility-excluded-importer": 0,
     "go-module-visibility-independent": 0,

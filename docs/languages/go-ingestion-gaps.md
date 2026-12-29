@@ -53,6 +53,8 @@ interface methods, fields and function locals stay out of the package namespace,
 even when a method shares a name with a package function.
 The [callback tests](../../gitnexus/tools/compiler-conformance/go/test/resolution/callable-value-flow.test.ts) check method parameters
 and multi-value assignments by position.
+The [accessor fixture](../../gitnexus/test/fixtures/compiler-conformance/go-method-named-like-type/) checks calls on a type
+that shares its name with a method, such as `func (b *Bucket) Tx() *Tx`.
 
 - [Language provider directory](../../gitnexus/src/core/ingestion/languages/go/).
 - [Scope resolver](../../gitnexus/src/core/ingestion/languages/go/scope-resolver.ts).

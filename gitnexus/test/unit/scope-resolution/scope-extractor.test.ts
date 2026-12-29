@@ -657,6 +657,32 @@ describe('Pass 4: type bindings', () => {
     expect(tb!.declaredAtScope).toBe(fn.id);
   });
 
+  it.each([
+    ['a type name', 'parameter-annotation', 'Tx'],
+    ['a called name', 'constructor-inferred', 'Other'],
+  ] as const)('reads %s beside a callable that shares its spelling', (_label, source, expected) => {
+    // `func (b *Bucket) Tx() *Other` beside `tx *Tx` or `tx := Tx()`.
+    const facts: ParsedTypeBinding[] = [
+      { boundName: 'Tx', rawTypeName: 'Other', source: 'return-annotation' },
+      { boundName: 'tx', rawTypeName: 'Tx', source },
+    ];
+    const result = extract(
+      [
+        scopeMatch('module', 1, 0, 100, 0),
+        scopeMatch('function', 5, 0, 20, 0),
+        typeBindingMatch(2, 0, 2, 10),
+        typeBindingMatch(6, 4, 6, 14),
+      ],
+      'a.go',
+      mockProvider({
+        interpretTypeBinding: (match) =>
+          facts[match['@type-binding.parameter']?.range.startLine === 2 ? 0 : 1],
+      }),
+    );
+    const fn = result.scopes.find((s) => s.kind === 'Function');
+    expect(fn?.typeBindings.get('tx')?.rawName).toBe(expected);
+  });
+
   it('skips type-binding matches when the provider returns null', () => {
     const result = extract(
       [
