@@ -214,7 +214,7 @@ const vueScopeResolver: ScopeResolver = {
       if (parsed === undefined) continue;
 
       for (const parsedImport of parsed.parsedImports) {
-        if (parsedImport.targetRaw.trim().length === 0) continue;
+        if (!parsedImport.targetRaw?.trim()) continue;
         for (const targetPath of resolveTargets(parsedImport.targetRaw, current)) {
           if (!allScannedPaths.has(targetPath)) continue;
           if (!isVueScopeContextLanguage(getLanguageFromFilename(targetPath))) continue;

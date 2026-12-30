@@ -5,6 +5,7 @@ import {
   javascriptProvider,
   typescriptProvider,
 } from '../../src/core/ingestion/languages/typescript.js';
+import { vueScopeResolver } from '../../src/core/ingestion/languages/vue/scope-resolver.js';
 
 function parsedFile(filePath: string, ...targets: string[]): ParsedFile {
   return {
@@ -67,5 +68,34 @@ describe('JS-family scope context', () => {
     });
 
     expect(paths).toEqual(new Set(['app.ts', 'facade.js']));
+  });
+
+  // What a file holds while somebody types an import.
+  it.each([
+    ['a dynamic import without an argument', 'export const lazy = () => import();'],
+    ['a bare import keyword', 'import \nexport function page() {}'],
+  ])('skips %s', (_name, halfTyped) => {
+    const source = `import { value } from "./facade.js";\n${halfTyped}\n`;
+    const collect = {
+      primaryFilePaths: ['app.ts'],
+      preExtractedByPath: new Map<string, ParsedFile>(),
+      entryFileContents: new Map([['app.ts', source]]),
+      allScannedPaths: new Set(['app.ts', 'facade.js']),
+    };
+    const paths = collectJsFamilyScopeContextPaths({
+      ...tsPass,
+      ...collect,
+      resolveImportTarget: () => 'facade.js',
+    });
+    expect(paths).toEqual(new Set(['app.ts', 'facade.js']));
+
+    const vuePaths = vueScopeResolver.collectScopeContextPaths?.({
+      primaryFilePaths: ['App.vue'],
+      preExtractedByPath: new Map(),
+      entryFileContents: new Map([['App.vue', `<script lang="ts">\n${source}</script>\n`]]),
+      allScannedPaths: new Set(['App.vue', 'facade.js']),
+      resolutionConfig: undefined,
+    });
+    expect(vuePaths).toEqual(new Set(['App.vue', 'facade.js']));
   });
 });
