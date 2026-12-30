@@ -20,6 +20,16 @@ function assertNoCall(result: PipelineResult, caller: string, target: string, re
   assert.deepEqual(edges, []);
 }
 
+function assertCalls(result: PipelineResult, calls: Readonly<Record<string, string>>) {
+  const edges = getRelationships(result, 'CALLS');
+  for (const [caller, target] of Object.entries(calls)) {
+    assert.ok(
+      edges.some((edge) => edge.source === caller && edge.target === target),
+      `${caller} -> ${target}`,
+    );
+  }
+}
+
 function suppressions(result: PipelineResult, name: string, reason: string, file?: string) {
   return getResolutionOutcomes(result)
     .filter((outcome) => outcome.kind === 'suppressed')
@@ -244,7 +254,7 @@ class Mixin:
     }),
   },
   {
-    name: 'keeps proven property accessors while declining unverified decorator names',
+    name: 'keeps proven property accessors while declining replaced property decorators',
     id: 'inline/known-decorators',
     files: {
       'case.py': `import abc
@@ -317,12 +327,87 @@ class ReboundProperty:
     def rebound_helper(self): pass
 `,
     },
-    verify: refusedCalls({
-      abstract: 'abstract_helper',
-      overridden: 'override_helper',
-      field: 'wrapped_helper',
-      rebound: 'rebound_helper',
-    }),
+    verify: (result) => {
+      assertCalls(result, { abstract: 'abstract_helper', overridden: 'override_helper' });
+      refusedCalls({ field: 'wrapped_helper', rebound: 'rebound_helper' })(result);
+    },
+  },
+  {
+    name: 'trusts self and cls under an unknown decorator and no other receiver name',
+    id: 'inline/conventional-receiver',
+    files: {
+      'case.py': `from builtins import classmethod as cm
+
+def traced(fn):
+    return fn
+
+class Service:
+    @traced
+    def instance(self):
+        return self.helper()
+
+    @cm
+    def conventional(cls):
+        return cls.factory()
+
+    @cm
+    def renamed(owner):
+        return owner.factory()
+
+    @cm
+    def missing(self):
+        return self.hook()
+
+    def helper(self):
+        pass
+
+    @classmethod
+    def factory(cls):
+        pass
+
+class Worker(Service):
+    def hook(self):
+        pass
+`,
+    },
+    verify: (result) => {
+      assertCalls(result, { instance: 'helper', conventional: 'factory' });
+      refusedCalls({ renamed: 'factory' })(result);
+      // A subtype guess needs a proven instance, whatever the parameter is called.
+      assertNoCall(result, 'missing', 'hook');
+    },
+  },
+  {
+    name: 'keeps receiver calls of builtin descriptors in a module with a star import',
+    id: 'inline/star-import-descriptors',
+    files: {
+      'constants.py': 'LIMIT = 3\n',
+      'shop.py': `from constants import *
+
+class Shop:
+    @classmethod
+    def helper(cls):
+        return LIMIT
+
+    @classmethod
+    def with_classmethod(cls):
+        return cls.helper()
+
+    @property
+    def with_property(self):
+        return self.helper()
+
+    def plain(self):
+        return self.helper()
+`,
+    },
+    // The star import could rebind `classmethod`, so its identity is unproven.
+    verify: (result) =>
+      assertCalls(result, {
+        with_classmethod: 'helper',
+        with_property: 'helper',
+        plain: 'helper',
+      }),
   },
   {
     name: 'does not infer instance dispatch through an aliased classmethod decorator',

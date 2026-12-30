@@ -1176,6 +1176,54 @@
       }
     ]
   },
+  "inline/conventional-receiver": {
+    "driver": "inline-conventional-receiver.py",
+    "sites": 4,
+    "edges": 4,
+    "negativeSites": [
+      {
+        "file": "case.py",
+        "start": "11:4",
+        "end": "11:7",
+        "status": "external"
+      },
+      {
+        "file": "case.py",
+        "start": "15:4",
+        "end": "15:7",
+        "status": "external"
+      },
+      {
+        "file": "case.py",
+        "start": "19:4",
+        "end": "19:7",
+        "status": "external"
+      },
+      {
+        "file": "case.py",
+        "start": "21:15",
+        "end": "21:26",
+        "status": "raises",
+        "exception": "TypeError"
+      },
+      {
+        "file": "case.py",
+        "start": "26:4",
+        "end": "26:16",
+        "status": "external"
+      }
+    ],
+    "declines": [
+      {
+        "file": "case.py",
+        "start": "17:15",
+        "end": "17:30",
+        "target": "case.py#27:4",
+        "reason": "The decorator is an alias of classmethod that the index does not follow, and the name owner says nothing about the receiver.",
+        "product": "product/mixin-dispatch.ts#trusts self and cls under an unknown decorator and no other receiver name"
+      }
+    ]
+  },
   "inline/ctor-field": {
     "driver": "inline-ctor-field.py",
     "sites": 22,
@@ -1884,23 +1932,7 @@
         "end": "64:19",
         "target": "case.py#54:4",
         "reason": "The assignment replaces the property with an instance of a custom descriptor. Its setter is a dynamic decorator.",
-        "product": "product/mixin-dispatch.ts#keeps proven property accessors while declining unverified decorator names"
-      },
-      {
-        "file": "case.py",
-        "start": "7:15",
-        "end": "7:37",
-        "target": "case.py#13:4",
-        "reason": "The static receiver proof deliberately stops at an unverified decorator. The unwrapped method still runs for this object.",
-        "product": "product/mixin-dispatch.ts#keeps proven property accessors while declining unverified decorator names"
-      },
-      {
-        "file": "case.py",
-        "start": "11:15",
-        "end": "11:37",
-        "target": "case.py#14:4",
-        "reason": "The static receiver proof deliberately stops at an unverified decorator. The unwrapped method still runs for this object.",
-        "product": "product/mixin-dispatch.ts#keeps proven property accessors while declining unverified decorator names"
+        "product": "product/mixin-dispatch.ts#keeps proven property accessors while declining replaced property decorators"
       }
     ]
   },
@@ -2704,6 +2736,31 @@
         "file": "case.py",
         "start": "9:4",
         "end": "9:17",
+        "status": "external"
+      }
+    ]
+  },
+  "inline/star-import-descriptors": {
+    "entry": "from shop import Shop\nassert Shop.with_classmethod() == Shop().with_property == Shop().plain() == 3\n",
+    "sites": 3,
+    "edges": 3,
+    "negativeSites": [
+      {
+        "file": "shop.py",
+        "start": "4:4",
+        "end": "4:16",
+        "status": "external"
+      },
+      {
+        "file": "shop.py",
+        "start": "8:4",
+        "end": "8:16",
+        "status": "external"
+      },
+      {
+        "file": "shop.py",
+        "start": "12:4",
+        "end": "12:13",
         "status": "external"
       }
     ]

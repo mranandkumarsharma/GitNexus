@@ -98,6 +98,14 @@ export function pythonMissingReceiverSubtypeCandidateCompatibility(
   return positionalCount <= capacity ? 'compatible' : 'incompatible';
 }
 
+/**
+ * PEP 8 reserves these names for the instance and the class. A decorator that
+ * is not recognized could still pass something else, but a method that calls
+ * its first parameter `self` says what it expects. Any other name stays
+ * unresolved, and so does subtype dispatch, which needs a proven `self`.
+ */
+const CONVENTIONAL_RECEIVER = /^(?:self|cls)(?!\w)/;
+
 const pythonScopeResolver: ScopeResolver = {
   postResolutionBindingSites: pythonLifetimeBindingSites,
   emitPostResolutionEdges: emitPythonLifetimes,
@@ -113,7 +121,9 @@ const pythonScopeResolver: ScopeResolver = {
   namespaceSkipsEnclosingClasses: true,
   createReceiverNamespaceResolver: createPythonReceiverNamespaceResolver,
   ownedMembersBindAtModuleScope: false,
-  suppressReceiverLookup: (typeRef) => typeRef.source === 'decorator-unknown',
+  suppressReceiverLookup: (typeRef, { site }) =>
+    typeRef.source === 'decorator-unknown' &&
+    !CONVENTIONAL_RECEIVER.test(site.explicitReceiver?.name ?? ''),
   // Only awaited sites need the exact callee's return. Leave ordinary
   // constructors and module accessors on their existing resolution paths.
   callResultAssignmentApplies: ({ element }) =>

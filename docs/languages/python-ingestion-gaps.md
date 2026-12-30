@@ -28,6 +28,17 @@ and no same-named call to a different owner. WRONG-TARGET records incorrect edge
 
 All applicable measured cells resolve, including awaited, indexed and decorated-field receivers. The row does not establish support for every dynamic Python expression or every cross-module binding.
 
+## Methods under an unknown decorator
+
+A decorator can change what a method receives as its first argument. The index
+knows the builtin descriptors and property accessors. Under any other decorator,
+such as `@retry`, `@abc.abstractmethod` or an alias of `classmethod`, a first
+parameter named `self` or `cls` resolves against the enclosing class. Any other
+name stays unresolved, and so does dispatch to a subtype for a member the class
+does not have.
+[Mixin dispatch checks](../../gitnexus/tools/compiler-conformance/python/product/mixin-dispatch.ts)
+cover both sides.
+
 ## Value reads and callable arguments
 
 Bare names produce `ACCESSES` edges in binary, comparison and boolean expressions,
